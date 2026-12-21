@@ -1,0 +1,16 @@
+{
+  "name": "devops-platform-app",
+  "version": "1.0.0",
+  "description": "Node.js application for end-to-end DevOps project",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "redis": "^5.8.3"
+  }
+}
