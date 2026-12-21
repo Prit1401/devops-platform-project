@@ -1,4 +1,7 @@
-ptions {
+pipeline {
+    agent any
+
+    options {
         timestamps()
         disableConcurrentBuilds()
     }
@@ -22,13 +25,75 @@ ptions {
         stage('Install Dependencies') {
             steps {
                 dir('app') {
-                    sh 'npm ci'
+                    sh '''
+                        docker run --rm \
+                          -v "$PWD:/app" \
+                          -w /app \
+                          node:24-alpine \
+                          npm ci
+                    '''
+                }
             }
         }
 
         stage('Unit Tests') {
             steps {
                 dir('app') {
-                    sh 'npm test'
+                    sh '''
+                        docker run --rm \
+                          -v "$PWD:/app" \
+                          -w /app \
+                          node:24-alpine \
+                          npm test
+                    '''
                 }
+            }
+        }
+
+        stage('Build Docker Image') {
+            steps {
+                sh 'docker build -t $ECR_IMAGE app/'
+            }
+        }
+
+        stage('Security Scan') {
+            steps {
+                sh '''
+                    trivy image \
+                      --severity HIGH,CRITICAL \
+                      --exit-code 1 \
+                      $ECR_IMAGE
+                '''
+            }
+        }
+
+        stage('Push to Amazon ECR') {
+            steps {
+                sh '''
+                    aws ecr get-login-password \
+                      --region $AWS_REGION |
+                    docker login \
+                      --username AWS \
+                      --password-stdin $ECR_REGISTRY
+
+                    docker push $ECR_IMAGE
+                '''
+            }
+        }
+    }
+
+    post {
+        always {
+            sh 'docker image rm $ECR_IMAGE || true'
+        }
+
+        success {
+            echo 'Jenkins CI/CD pipeline completed successfully.'
+        }
+
+        failure {
+            echo 'Jenkins CI/CD pipeline failed. Check console output.'
+        }
+    }
+}
 
