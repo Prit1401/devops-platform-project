@@ -14,8 +14,17 @@ ENV NODE_ENV=production
 
 WORKDIR /app
 
+# Apply available Alpine security updates
+RUN apk upgrade --no-cache
+
+# Copy application dependencies
 COPY --from=dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node package.json server.js ./
+
+# npm is not required at application runtime
+RUN rm -rf /usr/local/lib/node_modules/npm \
+    /usr/local/bin/npm \
+    /usr/local/bin/npx
 
 USER node
 
