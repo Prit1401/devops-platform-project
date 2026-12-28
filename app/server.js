@@ -1,7 +1,23 @@
 const http = require("http");
 const { createClient } = require("redis");
+const client = require("prom-client");
 
 const PORT = process.env.PORT || 3000;
+
+client.collectDefaultMetrics();
+
+const httpRequests = new client.Counter({
+    name: "http_requests_total",
+    help: "Total HTTP requests",
+    labelNames: ["method", "route", "status_code"]
+});
+
+const httpDuration = new client.Histogram({
+    name: "http_request_duration_seconds",
+    help: "HTTP request duration in seconds",
+    labelNames: ["method", "route", "status_code"],
+    buckets: [0.05, 0.1, 0.25, 0.5, 1, 2, 5]
+});
 
 const redis = createClient({
     url: process.env.REDIS_URL || "redis://redis:6379"
@@ -12,7 +28,45 @@ redis.on("error", (err) => {
 });
 
 const server = http.createServer(async (req, res) => {
+    const startTime = process.hrtime.bigint();
+
+    const route = ["/", "/health", "/api", "/metrics"].includes(req.url)
+        ? req.url
+        : "/not-found";
+
+    if (req.url === "/metrics") {
+        try {
+            const metrics = await client.register.metrics();
+            res.writeHead(200, {
+                "Content-Type": client.register.contentType
+            });
+            return res.end(metrics);
+        } catch (error) {
+            res.writeHead(500);
+            return res.end("Metrics unavailable");
+        }
+    }
+
     res.setHeader("Content-Type", "application/json");
+
+    res.on("finish", () => {
+        const duration = Number(process.hrtime.bigint() - startTime) / 1e9;
+
+        httpRequests.inc({
+            method: req.method,
+            route,
+            status_code: String(res.statusCode)
+        });
+
+        httpDuration.observe(
+            {
+                method: req.method,
+                route,
+                status_code: String(res.statusCode)
+            },
+            duration
+        );
+    });
 
     try {
         if (req.url === "/health") {
@@ -26,7 +80,6 @@ const server = http.createServer(async (req, res) => {
 
         if (req.url === "/api") {
             const count = await redis.incr("api_requests");
-
             res.writeHead(200);
             return res.end(JSON.stringify({
                 message: "Welcome to our DevOps platform!",
