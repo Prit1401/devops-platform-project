@@ -10,3 +10,7 @@ tfplan
 .env.*
 !.env.example
 .DS_Store
+
+eksctl_Linux_x86_64.tar.gz
+get_helm.sh
+iam_policy.json
